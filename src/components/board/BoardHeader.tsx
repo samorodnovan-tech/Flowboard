@@ -38,7 +38,7 @@ export function BoardHeader({ board, filter, onFilterChange, online, onOpenMembe
               <ul className="flex -space-x-1.5" aria-label={`Сейчас на доске: ${online.length}`}>
                 {online.slice(0, 5).map((u) => (
                   <li key={u.id}>
-                    <Avatar id={u.id} name={u.me ? `${u.name} (вы)` : u.name} size={30} ring />
+                    <Avatar id={u.id} name={u.name} label={u.me ? `${u.name} (вы)` : u.name} size={30} ring />
                   </li>
                 ))}
                 {online.length > 5 && (

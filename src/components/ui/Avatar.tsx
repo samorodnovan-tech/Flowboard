@@ -9,14 +9,24 @@ function tone(seed: string) {
 }
 
 export function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  // Только слова, начинающиеся с буквы или цифры: «Nikita (вы)» → «N», а не «N(».
+  const parts = name.trim().split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w));
   return ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
-export function Avatar({ id, name, size = 28, ring }: { id: string; name: string; size?: number; ring?: boolean }) {
+interface AvatarProps {
+  id: string;
+  name: string;
+  /** Подсказка при наведении, если должна отличаться от имени. */
+  label?: string;
+  size?: number;
+  ring?: boolean;
+}
+
+export function Avatar({ id, name, label, size = 28, ring }: AvatarProps) {
   return (
     <span
-      title={name}
+      title={label ?? name}
       className={clsx(
         "inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white select-none",
         tone(id),
