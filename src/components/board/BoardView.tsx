@@ -1,0 +1,254 @@
+"use client";
+
+import {
+  closestCenter,
+  closestCorners,
+  type CollisionDetection,
+  DndContext,
+  type DragEndEvent,
+  type DragOverEvent,
+  DragOverlay,
+  type DragStartEvent,
+  KeyboardSensor,
+  MeasuringStrategy,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { Plus } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { matchesFilter, type CardFilter } from "@/lib/board-logic";
+import { useBoards } from "@/lib/store";
+import type { Card } from "@/lib/types";
+import { useHydrated } from "@/lib/use-hydrated";
+import { BoardHeader } from "./BoardHeader";
+import { CardDialog } from "./CardDialog";
+import { CardTile } from "./CardTile";
+import { ColumnLane } from "./ColumnLane";
+
+export function BoardView({ boardId }: { boardId: string }) {
+  const hydrated = useHydrated();
+  const board = useBoards((s) => s.boards[boardId]);
+
+  if (!hydrated) return <BoardSkeleton />;
+
+  if (!board) {
+    return (
+      <main className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
+        <h1 className="font-display text-xl">Доска не найдена</h1>
+        <p className="text-ink-soft">Возможно, её удалили или ссылка указывает на другое устройство.</p>
+        <Link href="/boards" className="rounded-md bg-cobalt px-4 py-2 font-medium text-on-cobalt">
+          К списку досок
+        </Link>
+      </main>
+    );
+  }
+
+  return <Board boardId={boardId} />;
+}
+
+const announcements = {
+  onDragStart: () => "Карточка взята. Стрелками выберите место, пробелом — положите, Escape — отмена.",
+  onDragOver: () => "",
+  onDragEnd: () => "Карточка перемещена.",
+  onDragCancel: () => "Перемещение отменено.",
+};
+
+function Board({ boardId }: { boardId: string }) {
+  const board = useBoards((s) => s.boards[boardId]);
+  const columnsById = useBoards((s) => s.columns);
+  const cardsById = useBoards((s) => s.cards);
+  const { moveCard, moveColumn, addColumn } = useBoards.getState();
+
+  const [filter, setFilter] = useState<CardFilter>({ query: "", labelIds: [] });
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const filtering = filter.query.trim() !== "" || filter.labelIds.length > 0;
+
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const openCardId = searchParams.get("card");
+  const openCard = (cardId: string) => router.push(`${pathname}?card=${cardId}`, { scroll: false });
+  const closeCard = () => router.push(pathname, { scroll: false });
+
+  const columns = board.columnIds.map((id) => columnsById[id]).filter(Boolean);
+  const visibleCards: Record<string, Card[]> = {};
+  for (const column of columns) {
+    visibleCards[column.id] = column.cardIds
+      .map((id) => cardsById[id])
+      .filter((c): c is Card => Boolean(c) && matchesFilter(c, filter));
+  }
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const activeType = activeId ? (columnsById[activeId] ? "column" : "card") : null;
+
+  /** Колонки сравниваем только с колонками, карточки — со всем. */
+  const collisionDetection: CollisionDetection = (args) => {
+    if (activeType === "column") {
+      return closestCenter({
+        ...args,
+        droppableContainers: args.droppableContainers.filter((c) => c.data.current?.type === "column"),
+      });
+    }
+    return closestCorners(args);
+  };
+
+  const columnOf = (id: string) => (columnsById[id] ? id : cardsById[id]?.columnId);
+
+  function onDragStart({ active }: DragStartEvent) {
+    setActiveId(String(active.id));
+  }
+
+  /** Перенос между колонками — сразу во время перетаскивания, чтобы место «раздвигалось». */
+  function onDragOver({ active, over }: DragOverEvent) {
+    if (!over || active.data.current?.type !== "card") return;
+    const activeId = String(active.id);
+    const overId = String(over.id);
+    const from = columnOf(activeId);
+    const to = columnOf(overId);
+    if (!from || !to || from === to) return;
+
+    const targetIds = columnsById[to].cardIds;
+    const overIndex = targetIds.indexOf(overId);
+    let index = overIndex >= 0 ? overIndex : targetIds.length;
+    if (overIndex >= 0 && over.rect && active.rect.current.translated) {
+      const below = active.rect.current.translated.top > over.rect.top + over.rect.height / 2;
+      if (below) index += 1;
+    }
+    moveCard(activeId, to, index);
+  }
+
+  function onDragEnd({ active, over }: DragEndEvent) {
+    setActiveId(null);
+    if (!over) return;
+    const activeId = String(active.id);
+    const overId = String(over.id);
+
+    if (active.data.current?.type === "column") {
+      const from = board.columnIds.indexOf(activeId);
+      const to = board.columnIds.indexOf(overId);
+      if (from >= 0 && to >= 0) moveColumn(board.id, from, to);
+      return;
+    }
+
+    const column = columnOf(overId);
+    if (!column) return;
+    const ids = columnsById[column].cardIds;
+    const index = ids.indexOf(overId);
+    moveCard(activeId, column, index >= 0 ? index : ids.length);
+  }
+
+  const activeCard = activeType === "card" && activeId ? cardsById[activeId] : null;
+  const activeColumn = activeType === "column" && activeId ? columnsById[activeId] : null;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <BoardHeader board={board} filter={filter} onFilterChange={setFilter} />
+
+      {filtering && (
+        <p className="px-4 pb-2 text-[13px] text-ink-soft sm:px-6">
+          Пока включён фильтр, карточки нельзя перетаскивать — так порядок не перепутается.
+        </p>
+      )}
+
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collisionDetection}
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        accessibility={{ announcements }}
+        onDragStart={onDragStart}
+        onDragOver={onDragOver}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => setActiveId(null)}
+      >
+        <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto px-4 pb-6 sm:px-6">
+          <SortableContext items={board.columnIds} strategy={horizontalListSortingStrategy}>
+            {columns.map((column) => (
+              <ColumnLane
+                key={column.id}
+                column={column}
+                cards={visibleCards[column.id] ?? []}
+                totalCount={column.cardIds.length}
+                labels={board.labels}
+                dragDisabled={filtering}
+                onOpenCard={openCard}
+              />
+            ))}
+          </SortableContext>
+          <AddColumn onAdd={(title) => addColumn(board.id, title)} />
+        </div>
+
+        <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" }}>
+          {activeCard && (
+            <div className="w-[272px]">
+              <CardTile card={activeCard} labels={board.labels} lifted />
+            </div>
+          )}
+          {activeColumn && (
+            <div className="w-[288px] rounded-lg bg-wall-deep px-3 py-2.5 font-semibold shadow-lift">
+              {activeColumn.title}
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
+
+      {openCardId && cardsById[openCardId] && (
+        <CardDialog cardId={openCardId} board={board} onClose={closeCard} />
+      )}
+    </div>
+  );
+}
+
+function AddColumn({ onAdd }: { onAdd: (title: string) => void }) {
+  const [title, setTitle] = useState("");
+  return (
+    <form
+      className="w-[288px] shrink-0"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!title.trim()) return;
+        onAdd(title);
+        setTitle("");
+      }}
+    >
+      <label className="flex items-center gap-2 rounded-lg border-2 border-dashed border-ink/15 px-3 py-2 focus-within:border-cobalt">
+        <Plus size={16} aria-hidden className="shrink-0 text-ink-soft" />
+        <span className="sr-only">Новая колонка</span>
+        <input
+          value={title}
+          maxLength={60}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Новая колонка"
+          className="min-w-0 flex-1 bg-transparent py-0.5 text-[14px] outline-none placeholder:text-ink-soft"
+        />
+      </label>
+    </form>
+  );
+}
+
+function BoardSkeleton() {
+  return (
+    <div className="flex flex-1 flex-col gap-4 px-4 py-5 sm:px-6" aria-busy="true" aria-label="Загрузка доски">
+      <div className="h-7 w-64 animate-pulse rounded bg-wall-deep" />
+      <div className="flex gap-3">
+        {[5, 3, 2, 4].map((n, i) => (
+          <div key={i} className="flex w-[288px] shrink-0 flex-col gap-2 rounded-lg bg-wall-deep/70 p-2">
+            <div className="h-5 w-24 rounded bg-ink/10" />
+            {Array.from({ length: n }, (_, j) => (
+              <div key={j} className="h-16 animate-pulse rounded-md bg-paper/70" />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

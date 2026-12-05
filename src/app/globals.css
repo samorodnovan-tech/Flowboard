@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+/*
+  Flowboard tokens.
+  Идея: канбан = «сигнальная карточка». Стена цеха, бумажные карточки,
+  кобальт для действий, сигнальный жёлтый/красный для лимитов и сроков.
+*/
+:root {
+  --wall: #e6ebef;
+  --wall-deep: #d5dde3;
+  --ink: #16263a;
+  --ink-soft: #4a5b6e;
+  --ink-faint: #74869a;
+  --paper: #fcfcf9;
+  --cobalt: #2d55e0;
+  --cobalt-deep: #1f3fb3;
+  --signal: #f4c430;
+  --signal-soft: #fdf1c7;
+  --alarm: #d64533;
+  --alarm-soft: #fbe3df;
+  --ok: #2f8f5b;
+  --on-cobalt: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wall: #121c27;
+    --wall-deep: #0c141d;
+    --ink: #e9eef3;
+    --ink-soft: #a9b6c3;
+    --ink-faint: #7d8ea0;
+    --paper: #1c2938;
+    --cobalt: #7b97f7;
+    --cobalt-deep: #a8baff;
+    --signal-soft: #4a3d12;
+    --alarm-soft: #4a1f1a;
+    --ok: #5cc48b;
+    --on-cobalt: #0c141d;
+  }
+}
+
+@theme inline {
+  --color-wall: var(--wall);
+  --color-wall-deep: var(--wall-deep);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-paper: var(--paper);
+  --color-cobalt: var(--cobalt);
+  --color-cobalt-deep: var(--cobalt-deep);
+  --color-signal: var(--signal);
+  --color-signal-soft: var(--signal-soft);
+  --color-alarm: var(--alarm);
+  --color-alarm-soft: var(--alarm-soft);
+  --color-ok: var(--ok);
+  --color-on-cobalt: var(--on-cobalt);
+
+  --font-sans: var(--font-onest), system-ui, sans-serif;
+  --font-display: var(--font-unbounded), var(--font-onest), sans-serif;
+
+  --shadow-card: 0 1px 0 rgb(22 38 58 / 0.08), 0 2px 6px -2px rgb(22 38 58 / 0.14);
+  --shadow-lift: 0 14px 30px -8px rgb(12 20 29 / 0.4);
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  background: var(--wall);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 2px;
+}
+
+dialog::backdrop {
+  background: rgb(12 20 29 / 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,54 @@
+export type LabelColor = "cobalt" | "signal" | "alarm" | "ok" | "violet" | "slate";
+
+export interface Label {
+  id: string;
+  name: string;
+  color: LabelColor;
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface Card {
+  id: string;
+  columnId: string;
+  title: string;
+  description: string;
+  labelIds: string[];
+  /** ISO-дата без времени: "2026-12-24" */
+  dueDate: string | null;
+  checklist: ChecklistItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Column {
+  id: string;
+  boardId: string;
+  title: string;
+  /** Лимит незавершённой работы (WIP). null — без лимита. */
+  wipLimit: number | null;
+  cardIds: string[];
+}
+
+export interface Board {
+  id: string;
+  title: string;
+  description: string;
+  columnIds: string[];
+  labels: Label[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BoardsState {
+  boardOrder: string[];
+  boards: Record<string, Board>;
+  columns: Record<string, Column>;
+  cards: Record<string, Card>;
+}
+
+export type WipStatus = "none" | "ok" | "full" | "over";
