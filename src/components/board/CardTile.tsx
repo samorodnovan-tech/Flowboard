@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { AlignLeft, CalendarDays, CheckSquare } from "lucide-react";
+import { AlignLeft, CalendarDays, CheckSquare, MessageSquare } from "lucide-react";
 import { checklistProgress, dueState, formatDue } from "@/lib/board-logic";
 import { LABEL_STYLES } from "@/lib/labels";
 import type { Card, Label } from "@/lib/types";
@@ -35,6 +35,7 @@ export function CardTile({ card, labels, lifted, ghost }: CardTileProps) {
   const due = dueState(card.dueDate);
   const { done, total } = checklistProgress(card);
   const complete = total > 0 && done === total;
+  const comments = card.commentCount ?? 0;
 
   return (
     <div
@@ -59,7 +60,7 @@ export function CardTile({ card, labels, lifted, ghost }: CardTileProps) {
 
       <p className="text-[14px] leading-snug font-medium text-ink">{card.title}</p>
 
-      {(card.dueDate || total > 0 || card.description) && (
+      {(card.dueDate || total > 0 || card.description || comments > 0) && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-ink-soft">
           {card.dueDate && (
             <span
@@ -78,6 +79,13 @@ export function CardTile({ card, labels, lifted, ghost }: CardTileProps) {
             >
               <CheckSquare aria-hidden size={13} />
               {done}/{total}
+            </span>
+          )}
+          {comments > 0 && (
+            <span className="inline-flex items-center gap-1" title="Комментарии">
+              <MessageSquare aria-hidden size={13} />
+              <span className="sr-only">Комментарии: </span>
+              {comments}
             </span>
           )}
           {card.description && (

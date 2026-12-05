@@ -119,3 +119,22 @@ export function positionBetween(prev: number | undefined, next: number | undefin
   if (next == null) return prev + POSITION_STEP;
   return (prev + next) / 2;
 }
+
+const relativeFormatter = new Intl.RelativeTimeFormat("ru", { numeric: "auto" });
+const shortDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" });
+const fullDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+export const exactTime = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeStyle: "short" });
+
+/** «только что», «5 минут назад», «вчера», «3 декабря». */
+export function formatRelative(iso: string, now: number): string {
+  const then = new Date(iso);
+  const seconds = Math.round((now - then.getTime()) / 1000);
+  if (seconds < 45) return "только что";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return relativeFormatter.format(-minutes, "minute");
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return relativeFormatter.format(-hours, "hour");
+  const days = Math.round(hours / 24);
+  if (days < 7) return relativeFormatter.format(-days, "day");
+  return (then.getFullYear() === new Date(now).getFullYear() ? shortDate : fullDate).format(then);
+}

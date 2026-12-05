@@ -7,6 +7,7 @@ import { checklistProgress } from "@/lib/board-logic";
 import { LABEL_STYLES } from "@/lib/labels";
 import { useBoards } from "@/lib/store";
 import type { Board } from "@/lib/types";
+import { CardDiscussion } from "./CardDiscussion";
 
 interface Props {
   cardId: string;
@@ -212,6 +213,8 @@ export function CardDialog({ cardId, board, readOnly = false, onClose }: Props) 
             </form>
           </section>
         </fieldset>
+
+        {board.source === "remote" && <CardDiscussion cardId={card.id} board={board} readOnly={readOnly} />}
 
         <div className="flex justify-between border-t border-ink/10 pt-4">
           {readOnly ? (
