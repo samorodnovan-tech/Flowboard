@@ -66,7 +66,7 @@ export function BoardHeader({ board, filter, onFilterChange, online, onOpenMembe
       )}
 
       <div className="flex flex-wrap items-center gap-2" role="search">
-        <label className="flex h-8 w-60 items-center gap-2 rounded-md border border-ink/12 bg-paper px-2 focus-within:border-cobalt">
+        <label className="flex h-9 w-full items-center sm:h-8 sm:w-60 gap-2 rounded-md border border-ink/12 bg-paper px-2 focus-within:border-cobalt">
           <Search size={15} aria-hidden className="text-ink-faint" />
           <span className="sr-only">Поиск по карточкам</span>
           <input
@@ -78,17 +78,20 @@ export function BoardHeader({ board, filter, onFilterChange, online, onOpenMembe
           />
         </label>
 
-        <ul className="flex flex-wrap gap-1.5" aria-label="Фильтр по меткам">
+        <ul
+          className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+          aria-label="Фильтр по меткам"
+        >
           {board.labels.map((label) => {
             const on = filter.labelIds.includes(label.id);
             return (
-              <li key={label.id}>
+              <li key={label.id} className="shrink-0">
                 <button
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggleLabel(label.id)}
                   className={clsx(
-                    "flex h-8 items-center gap-1.5 rounded-md border px-2 text-[13px] transition-colors",
+                    "flex h-8 items-center gap-1.5 rounded-md border px-2 text-[13px] whitespace-nowrap transition-colors",
                     on ? "border-ink bg-ink text-wall" : "border-ink/12 bg-paper text-ink-soft hover:text-ink",
                   )}
                 >

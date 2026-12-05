@@ -42,8 +42,9 @@ export function ColumnLane({ column, cards, totalCount, labels, dragDisabled, re
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       aria-label={column.title}
+      data-column-id={column.id}
       className={clsx(
-        "flex max-h-full w-[288px] shrink-0 flex-col rounded-lg bg-wall-deep/70",
+        "flex max-h-full w-[min(320px,calc(100vw-48px))] shrink-0 snap-start flex-col rounded-lg bg-wall-deep/70 sm:w-[288px]",
         isDragging && "opacity-40",
       )}
     >
@@ -85,6 +86,11 @@ export function ColumnLane({ column, cards, totalCount, labels, dragDisabled, re
           {cards.map((card) => (
             <SortableCard key={card.id} card={card} labels={labels} disabled={dragDisabled} onOpen={onOpenCard} />
           ))}
+          {cards.length === 0 && (
+            <li className="rounded-md border border-dashed border-ink/15 px-3 py-4 text-center text-[12px] text-ink-faint">
+              {totalCount > 0 ? "Под фильтр ничего не подходит" : readOnly ? "Пока пусто" : "Перетащите карточку сюда"}
+            </li>
+          )}
         </ol>
       </SortableContext>
 
