@@ -20,15 +20,17 @@ import { horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordin
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { matchesFilter, type CardFilter } from "@/lib/board-logic";
 import { useBoards } from "@/lib/store";
 import type { Card } from "@/lib/types";
+import { useBoardRealtime } from "@/lib/use-board-realtime";
 import { useHydrated } from "@/lib/use-hydrated";
 import { BoardHeader } from "./BoardHeader";
 import { CardDialog } from "./CardDialog";
 import { CardTile } from "./CardTile";
 import { ColumnLane } from "./ColumnLane";
+import { MembersDialog } from "./MembersDialog";
 
 export const DEMO_BOARD_ID = "demo";
 
@@ -117,6 +119,14 @@ function Board({ boardId }: { boardId: string }) {
 
   const [filter, setFilter] = useState<CardFilter>({ query: "", labelIds: [] });
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const draggingRef = useRef(false);
+  useEffect(() => {
+    draggingRef.current = activeId !== null;
+  }, [activeId]);
+  const isDragging = useCallback(() => draggingRef.current, []);
+  const isRemoteBoard = board.source === "remote";
+  const online = useBoardRealtime(boardId, isRemoteBoard, isDragging);
   const filtering = filter.query.trim() !== "" || filter.labelIds.length > 0;
 
   const router = useRouter();
@@ -210,9 +220,15 @@ function Board({ boardId }: { boardId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BoardHeader board={board} filter={filter} onFilterChange={setFilter} />
+      <BoardHeader
+        board={board}
+        filter={filter}
+        onFilterChange={setFilter}
+        online={online}
+        onOpenMembers={isRemoteBoard ? () => setMembersOpen(true) : undefined}
+      />
 
-      {filtering && (
+      {filtering && !readOnly && (
         <p className="px-4 pb-2 text-[13px] text-ink-soft sm:px-6">
           Пока включён фильтр, карточки нельзя перетаскивать — так порядок не перепутается.
         </p>
@@ -241,6 +257,7 @@ function Board({ boardId }: { boardId: string }) {
                 totalCount={column.cardIds.length}
                 labels={board.labels}
                 dragDisabled={filtering || readOnly}
+                readOnly={readOnly}
                 onOpenCard={openCard}
               />
             ))}
@@ -263,7 +280,14 @@ function Board({ boardId }: { boardId: string }) {
       </DndContext>
 
       {openCardId && cardsById[openCardId] && (
-        <CardDialog cardId={openCardId} board={board} onClose={closeCard} />
+        <CardDialog cardId={openCardId} board={board} readOnly={readOnly} onClose={closeCard} />
+      )}
+      {membersOpen && (
+        <MembersDialog
+          board={board}
+          onlineIds={new Set(online.map((u) => u.id))}
+          onClose={() => setMembersOpen(false)}
+        />
       )}
     </div>
   );
