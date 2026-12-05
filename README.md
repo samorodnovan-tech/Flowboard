@@ -5,7 +5,7 @@
 Канбан-доски для небольших команд с лимитами незавершённой работы (WIP).
 Задайте колонке лимит — и доска подсветит, где работа скопилась.
 
-**Сайт:** https://flowboard-nine-gamma.vercel.app · [демо-доска без регистрации](https://flowboard-nine-gamma.vercel.app/boards/demo)
+**Сайт:** https://flowboard-wip.vercel.app · [демо-доска без регистрации](https://flowboard-wip.vercel.app/boards/demo)
 
 > Учебный проект для портфолио. Разрабатывается поэтапно, каждый этап — отдельный Pull Request.
 
