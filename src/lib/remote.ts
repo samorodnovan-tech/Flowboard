@@ -118,30 +118,36 @@ async function currentUserId() {
 
 /** Все доски пользователя: колонки и id карточек — для списка с мини-диаграммой. */
 export async function fetchBoards(): Promise<BoardsState> {
-  const userId = await currentUserId();
-  const rows = check(
-    await getSupabase()
+  // Пользователь и доски запрашиваются параллельно — на один сетевой круг меньше.
+  const [userId, result] = await Promise.all([
+    currentUserId(),
+    getSupabase()
       .from("boards")
       .select(
         "id, title, description, created_at, updated_at, board_members(role, user_id), columns(id, board_id, title, wip_limit, position), cards(id, board_id, column_id, title, description, due_date, position, comment_count, created_at, updated_at)",
       )
       .order("updated_at", { ascending: false }),
-  );
-  return toState(rows as BoardRow[], userId);
+  ]);
+  return toState(check(result) as BoardRow[], userId);
 }
 
 /** Одна доска целиком. null — нет доступа или не существует (RLS не отличает одно от другого). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function fetchBoard(boardId: string): Promise<BoardsState | null> {
-  const userId = await currentUserId();
-  const row = check(
-    await getSupabase()
+  // Кривая ссылка — это «не найдено», а не ошибка базы (Postgres ответил бы 22P02).
+  if (!UUID.test(boardId)) return null;
+  const [userId, result] = await Promise.all([
+    currentUserId(),
+    getSupabase()
       .from("boards")
       .select(
         "id, title, description, created_at, updated_at, board_members(role, user_id), labels(id, name, color), columns(id, board_id, title, wip_limit, position), cards(id, board_id, column_id, title, description, due_date, position, comment_count, created_at, updated_at, card_labels(label_id), checklist_items(id, text, done, position))",
       )
       .eq("id", boardId)
       .maybeSingle(),
-  );
+  ]);
+  const row = check(result);
   return row ? toState([row as BoardRow], userId) : null;
 }
 

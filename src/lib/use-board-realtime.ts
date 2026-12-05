@@ -92,13 +92,25 @@ export function useBoardRealtime(boardId: string, enabled: boolean, isDragging: 
         users.sort((a, b) => Number(b.me) - Number(a.me) || a.name.localeCompare(b.name, "ru"));
         setOnline(users);
       });
+      let subscribedOnce = false;
       channel.subscribe((status) => {
-        if (status === "SUBSCRIBED") void channel.track({ id: me.id, name: me.name });
+        if (status !== "SUBSCRIBED") return;
+        void channel.track({ id: me.id, name: me.name });
+        // Переподключение после обрыва: пока канала не было, события могли потеряться.
+        if (subscribedOnce) refresh();
+        subscribedOnce = true;
       });
     });
 
+    // Вернулась сеть или вкладка снова на экране (телефон мог «усыпить» соединение) — перечитываем доску.
+    const onVisible = () => document.visibilityState === "visible" && refresh();
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+
     return () => {
       disposed = true;
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
       window.clearTimeout(timer);
       void supabase.removeChannel(channel);
     };

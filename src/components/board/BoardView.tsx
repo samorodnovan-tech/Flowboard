@@ -17,6 +17,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import clsx from "clsx";
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -29,6 +30,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { BoardHeader } from "./BoardHeader";
 import { CardDialog } from "./CardDialog";
 import { CardTile } from "./CardTile";
+import { ColumnNav } from "./ColumnNav";
 import { ColumnLane } from "./ColumnLane";
 import { MembersDialog } from "./MembersDialog";
 
@@ -121,6 +123,7 @@ function Board({ boardId }: { boardId: string }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [membersOpen, setMembersOpen] = useState(false);
   const draggingRef = useRef(false);
+  const scrollerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     draggingRef.current = activeId !== null;
   }, [activeId]);
@@ -143,6 +146,7 @@ function Board({ boardId }: { boardId: string }) {
       .map((id) => cardsById[id])
       .filter((c): c is Card => Boolean(c) && matchesFilter(c, filter));
   }
+  const nothingFound = Object.values(visibleCards).every((list) => list.length === 0);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -228,7 +232,14 @@ function Board({ boardId }: { boardId: string }) {
         onOpenMembers={isRemoteBoard ? () => setMembersOpen(true) : undefined}
       />
 
-      {filtering && !readOnly && (
+      <ColumnNav columns={columns} scrollerRef={scrollerRef} />
+
+      {filtering && nothingFound && (
+        <p role="status" className="mx-4 mb-3 rounded-md bg-wall-deep px-3 py-2 text-[14px] sm:mx-6">
+          Ни одна карточка не подходит под фильтр. Измените запрос или сбросьте фильтр.
+        </p>
+      )}
+      {filtering && !nothingFound && !readOnly && (
         <p className="px-4 pb-2 text-[13px] text-ink-soft sm:px-6">
           Пока включён фильтр, карточки нельзя перетаскивать — так порядок не перепутается.
         </p>
@@ -247,7 +258,14 @@ function Board({ boardId }: { boardId: string }) {
           if (active.data.current?.type === "card") commitCardPosition(String(active.id));
         }}
       >
-        <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto px-4 pb-6 sm:px-6">
+        <div
+          ref={scrollerRef}
+          className={clsx(
+            "relative flex min-h-0 flex-1 items-start gap-3 overflow-x-auto scroll-px-4 px-4 pb-6 sm:px-6",
+            // На телефоне колонки «защёлкиваются» по одной; во время перетаскивания — нет, иначе мешает автопрокрутке.
+            activeId ? "snap-none" : "snap-x snap-mandatory sm:snap-none",
+          )}
+        >
           <SortableContext items={board.columnIds} strategy={horizontalListSortingStrategy}>
             {columns.map((column) => (
               <ColumnLane
@@ -297,7 +315,7 @@ function AddColumn({ onAdd }: { onAdd: (title: string) => void }) {
   const [title, setTitle] = useState("");
   return (
     <form
-      className="w-[288px] shrink-0"
+      className="w-[min(320px,calc(100vw-48px))] shrink-0 snap-start sm:w-[288px]"
       onSubmit={(e) => {
         e.preventDefault();
         if (!title.trim()) return;
@@ -305,7 +323,7 @@ function AddColumn({ onAdd }: { onAdd: (title: string) => void }) {
         setTitle("");
       }}
     >
-      <label className="flex items-center gap-2 rounded-lg border-2 border-dashed border-ink/15 px-3 py-2 focus-within:border-cobalt">
+      <label className="relative flex items-center gap-2 rounded-lg border-2 border-dashed border-ink/15 px-3 py-2 focus-within:border-cobalt">
         <Plus size={16} aria-hidden className="shrink-0 text-ink-soft" />
         <span className="sr-only">Новая колонка</span>
         <input

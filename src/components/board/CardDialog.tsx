@@ -185,7 +185,7 @@ export function CardDialog({ cardId, board, readOnly = false, onClose }: Props) 
                     type="button"
                     aria-label={`Удалить пункт «${item.text}»`}
                     onClick={() => removeChecklistItem(card.id, item.id)}
-                    className="rounded p-1 text-ink-faint opacity-0 group-hover:opacity-100 hover:text-alarm focus:opacity-100"
+                    className="rounded p-1 text-ink-faint opacity-0 group-hover:opacity-100 hover:text-alarm focus:opacity-100 [@media(hover:none)]:opacity-100"
                   >
                     <X size={14} aria-hidden />
                   </button>

@@ -61,7 +61,7 @@ export function BoardsHome() {
           value={title}
           maxLength={80}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Название новой доски, например «Ремонт квартиры»"
+          placeholder="Например, «Ремонт квартиры»"
           className="min-w-0 flex-1 rounded-md border border-ink/15 bg-paper px-3 py-2 text-[15px] placeholder:text-ink-faint"
         />
         <button
@@ -176,7 +176,7 @@ function BoardRow({ board, columns, onDelete }: { board: Board; columns: Column[
           type="button"
           onClick={onDelete}
           aria-label={`Удалить доску «${board.title}»`}
-          className="relative z-10 rounded-md p-2 text-ink-faint opacity-0 group-hover:opacity-100 hover:bg-alarm-soft hover:text-alarm focus:opacity-100"
+          className="relative z-10 rounded-md p-2 text-ink-faint opacity-0 group-hover:opacity-100 hover:bg-alarm-soft hover:text-alarm focus:opacity-100 [@media(hover:none)]:opacity-100"
         >
           <Trash2 size={16} aria-hidden />
         </button>

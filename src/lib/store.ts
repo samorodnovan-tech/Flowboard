@@ -121,7 +121,11 @@ export const useBoards = create<BoardsStore>()(
           .then(op)
           .catch(async (error: Error) => {
             console.error("[flowboard] sync failed", error);
-            set({ syncError: "Не удалось сохранить изменение. Показываем актуальную версию доски." });
+            set({
+              syncError: navigator.onLine
+                ? "Не удалось сохранить изменение. Показываем актуальную версию доски."
+                : "Нет подключения к интернету: изменение не сохранилось. Доска обновится, когда связь вернётся.",
+            });
             await get().loadBoard(boardId);
           })
           .finally(() => set((s) => ({ pendingSync: s.pendingSync - 1 })));
@@ -170,7 +174,12 @@ export const useBoards = create<BoardsStore>()(
             set((s) => ({ ...mergeBoards(s, loaded, false), boardStatus: { ...s.boardStatus, [boardId]: "ready" } }));
           } catch (error) {
             console.error("[flowboard] loadBoard", error);
-            set((s) => ({ boardStatus: { ...s.boardStatus, [boardId]: "error" } }));
+            // Доска уже на экране — не прячем её за ошибкой, а сообщаем, что данные могли устареть.
+            set((s) =>
+              s.boards[boardId]
+                ? { syncError: s.syncError ?? "Не удалось обновить доску. Изменения коллег могут быть не видны." }
+                : { boardStatus: { ...s.boardStatus, [boardId]: "error" } },
+            );
           }
         },
 
