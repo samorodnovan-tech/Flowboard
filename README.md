@@ -1,7 +1,11 @@
 # Flowboard
 
+[![CI](https://github.com/samorodnovan-tech/Flowboard/actions/workflows/ci.yml/badge.svg)](https://github.com/samorodnovan-tech/Flowboard/actions/workflows/ci.yml)
+
 Канбан-доски для небольших команд с лимитами незавершённой работы (WIP).
 Задайте колонке лимит — и доска подсветит, где работа скопилась.
+
+**Сайт:** https://flowboard-nine-gamma.vercel.app · [демо-доска без регистрации](https://flowboard-nine-gamma.vercel.app/boards/demo)
 
 > Учебный проект для портфолио. Разрабатывается поэтапно, каждый этап — отдельный Pull Request.
 
@@ -32,6 +36,8 @@
 | Состояние | Zustand + persist |
 | Drag & drop | dnd-kit (pointer, touch, keyboard сенсоры) |
 | Бэкенд | Supabase: PostgreSQL, Auth, Row Level Security, Realtime (postgres_changes + presence) |
+| Тесты | Vitest (логика доски), Playwright (сценарии в браузере, десктоп и телефон) |
+| CI | GitHub Actions: линтер, типы, юнит-тесты, сборка, e2e на каждый PR |
 | Деплой | Vercel |
 
 ## Архитектура
@@ -83,6 +89,17 @@ npm run dev
 
 Откройте http://localhost:3000. Демо-доска работает и без Supabase.
 
+## Тесты
+
+```bash
+npm test            # юнит-тесты (Vitest)
+npm run typecheck   # типы, включая типы маршрутов Next.js
+npm run test:e2e    # сценарии в браузере (Playwright): соберёт приложение и запустит его на :3100
+```
+
+E2E-тесты проходят по демо-доске, поэтому им не нужны ключи Supabase и тестовые аккаунты.
+Перед первым запуском установите браузер: `npx playwright install chromium`.
+
 ## План
 
 - [x] **Этап 1.** Основа: доски, колонки, карточки, drag & drop, WIP-лимиты, локальное хранение
@@ -90,4 +107,4 @@ npm run dev
 - [x] **Этап 3.** Совместная работа: приглашения, роли, синхронизация в реальном времени, присутствие
 - [x] **Этап 4.** Комментарии и история изменений карточки
 - [x] **Этап 5.** Полировка: мобильная вёрстка, пустые состояния, обработка ошибок
-- [ ] **Этап 6.** Тесты (Vitest, Playwright), CI в GitHub Actions, деплой на Vercel
+- [x] **Этап 6.** Тесты (Vitest, Playwright), CI в GitHub Actions, деплой на Vercel
