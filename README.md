@@ -13,7 +13,9 @@
 - Поиск и фильтр по меткам
 - Ссылка на конкретную карточку (`/boards/:id?card=:cardId`)
 - Светлая и тёмная тема по системным настройкам, уважение к `prefers-reduced-motion`
-- Данные сохраняются в `localStorage` (этап 1) → Supabase (этап 2)
+- Регистрация и вход по почте; личные доски хранятся в Supabase (PostgreSQL)
+- Оптимистичные обновления: интерфейс меняется сразу, запросы уходят по очереди, при ошибке доска перезагружается с сервера
+- Демо-доска без регистрации — хранится в `localStorage`
 
 ## Стек
 
@@ -22,7 +24,7 @@
 | Фронтенд | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
 | Состояние | Zustand + persist |
 | Drag & drop | dnd-kit (pointer, touch, keyboard сенсоры) |
-| Бэкенд (этап 2) | Supabase: PostgreSQL, Auth, Realtime, Row Level Security |
+| Бэкенд | Supabase: PostgreSQL, Auth, Row Level Security (Realtime — этап 3) |
 | Деплой | Vercel |
 
 ## Архитектура
@@ -35,8 +37,11 @@ src/
   lib/
     types.ts              доменная модель
     board-logic.ts        чистые функции (перемещение, WIP, сроки, фильтр) — легко тестировать
-    store.ts              Zustand-хранилище; действия станут оптимистичными обновлениями поверх Supabase
+    store.ts              Zustand-хранилище: оптимистичные действия + очередь синхронизации
+    remote.ts             запросы к Supabase и маппинг строк БД в модель
+    supabase/             клиенты для браузера и сервера
     seed.ts               демо-доска
+  proxy.ts                обновление сессии, закрытие /boards от гостей
 supabase/migrations/      схема БД, RLS-политики, триггеры, realtime-публикация
 ```
 
@@ -46,17 +51,21 @@ supabase/migrations/      схема БД, RLS-политики, триггер�
 
 ## Запуск
 
+1. Создайте проект в [Supabase](https://supabase.com/dashboard) и выполните в SQL Editor по очереди файлы из `supabase/migrations/`.
+2. Скопируйте `.env.example` в `.env.local` и заполните URL проекта и publishable-ключ (Project Settings → API Keys).
+3. Запустите:
+
 ```bash
 npm install
 npm run dev
 ```
 
-Откройте http://localhost:3000.
+Откройте http://localhost:3000. Демо-доска работает и без Supabase.
 
 ## План
 
 - [x] **Этап 1.** Основа: доски, колонки, карточки, drag & drop, WIP-лимиты, локальное хранение
-- [ ] **Этап 2.** Supabase: регистрация и вход, хранение в PostgreSQL
+- [x] **Этап 2.** Supabase: регистрация и вход, хранение в PostgreSQL, RLS
 - [ ] **Этап 3.** Совместная работа: приглашения, роли, синхронизация в реальном времени, присутствие
 - [ ] **Этап 4.** Комментарии и история изменений карточки
 - [ ] **Этап 5.** Полировка: мобильная вёрстка, пустые состояния, обработка ошибок

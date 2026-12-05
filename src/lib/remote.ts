@@ -1,0 +1,217 @@
+"use client";
+
+/**
+ * Работа с Supabase: загрузка досок и маппинг строк БД (snake_case) в модель приложения.
+ * Права проверяет база (RLS), здесь — только запросы.
+ */
+import type { PostgrestError } from "@supabase/supabase-js";
+import { getSupabase } from "./supabase/client";
+import type { Board, BoardRole, BoardsState, Card, Column, Label, LabelColor } from "./types";
+
+interface ColumnRow {
+  id: string;
+  board_id: string;
+  title: string;
+  wip_limit: number | null;
+  position: number;
+}
+
+interface CardRow {
+  id: string;
+  board_id: string;
+  column_id: string;
+  title: string;
+  description: string;
+  due_date: string | null;
+  position: number;
+  created_at: string;
+  updated_at: string;
+  card_labels?: { label_id: string }[];
+  checklist_items?: { id: string; text: string; done: boolean; position: number }[];
+}
+
+interface BoardRow {
+  id: string;
+  title: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+  board_members?: { role: BoardRole; user_id: string }[];
+  labels?: { id: string; name: string; color: LabelColor }[];
+  columns?: ColumnRow[];
+  cards?: CardRow[];
+}
+
+export class RemoteError extends Error {
+  constructor(public cause: PostgrestError | Error) {
+    super(cause.message);
+  }
+}
+
+function check<T>(result: { data: T; error: PostgrestError | null }): T {
+  if (result.error) throw new RemoteError(result.error);
+  return result.data;
+}
+
+const byPosition = <T extends { position: number }>(a: T, b: T) => a.position - b.position;
+
+function toState(rows: BoardRow[], userId: string | null): BoardsState {
+  const state: BoardsState = { boardOrder: [], boards: {}, columns: {}, cards: {} };
+
+  for (const row of rows) {
+    const columns = (row.columns ?? []).slice().sort(byPosition);
+    const cards = (row.cards ?? []).slice().sort(byPosition);
+    const role = row.board_members?.find((m) => m.user_id === userId)?.role ?? "viewer";
+
+    const board: Board = {
+      id: row.id,
+      source: "remote",
+      role,
+      title: row.title,
+      description: row.description,
+      columnIds: columns.map((c) => c.id),
+      labels: (row.labels ?? []).map((l): Label => ({ id: l.id, name: l.name, color: l.color })),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+    state.boards[board.id] = board;
+    state.boardOrder.push(board.id);
+
+    for (const c of columns) {
+      state.columns[c.id] = {
+        id: c.id,
+        boardId: c.board_id,
+        title: c.title,
+        wipLimit: c.wip_limit,
+        position: c.position,
+        cardIds: [],
+      } satisfies Column;
+    }
+
+    for (const c of cards) {
+      const column = state.columns[c.column_id];
+      if (!column) continue;
+      column.cardIds.push(c.id);
+      state.cards[c.id] = {
+        id: c.id,
+        columnId: c.column_id,
+        title: c.title,
+        description: c.description,
+        labelIds: (c.card_labels ?? []).map((l) => l.label_id),
+        dueDate: c.due_date,
+        checklist: (c.checklist_items ?? []).slice().sort(byPosition),
+        position: c.position,
+        createdAt: c.created_at,
+        updatedAt: c.updated_at,
+      } satisfies Card;
+    }
+  }
+  return state;
+}
+
+async function currentUserId() {
+  const { data } = await getSupabase().auth.getUser();
+  return data.user?.id ?? null;
+}
+
+/** Все доски пользователя: колонки и id карточек — для списка с мини-диаграммой. */
+export async function fetchBoards(): Promise<BoardsState> {
+  const userId = await currentUserId();
+  const rows = check(
+    await getSupabase()
+      .from("boards")
+      .select(
+        "id, title, description, created_at, updated_at, board_members(role, user_id), columns(id, board_id, title, wip_limit, position), cards(id, board_id, column_id, title, description, due_date, position, created_at, updated_at)",
+      )
+      .order("updated_at", { ascending: false }),
+  );
+  return toState(rows as BoardRow[], userId);
+}
+
+/** Одна доска целиком. null — нет доступа или не существует (RLS не отличает одно от другого). */
+export async function fetchBoard(boardId: string): Promise<BoardsState | null> {
+  const userId = await currentUserId();
+  const row = check(
+    await getSupabase()
+      .from("boards")
+      .select(
+        "id, title, description, created_at, updated_at, board_members(role, user_id), labels(id, name, color), columns(id, board_id, title, wip_limit, position), cards(id, board_id, column_id, title, description, due_date, position, created_at, updated_at, card_labels(label_id), checklist_items(id, text, done, position))",
+      )
+      .eq("id", boardId)
+      .maybeSingle(),
+  );
+  return row ? toState([row as BoardRow], userId) : null;
+}
+
+// ───────────── Мутации ─────────────
+// Каждая возвращает промис, который бросает RemoteError при ошибке.
+
+const db = () => getSupabase();
+
+export const remote = {
+  async createBoard(board: Board, columns: Column[]) {
+    check(await db().from("boards").insert({ id: board.id, title: board.title, description: board.description }));
+    check(
+      await db()
+        .from("columns")
+        .insert(columns.map((c) => ({ id: c.id, board_id: board.id, title: c.title, wip_limit: c.wipLimit, position: c.position }))),
+    );
+    check(
+      await db()
+        .from("labels")
+        .insert(board.labels.map((l) => ({ id: l.id, board_id: board.id, name: l.name, color: l.color }))),
+    );
+  },
+  async updateBoard(id: string, patch: { title?: string; description?: string }) {
+    check(await db().from("boards").update(patch).eq("id", id));
+  },
+  async deleteBoard(id: string) {
+    check(await db().from("boards").delete().eq("id", id));
+  },
+
+  async insertColumn(c: Column) {
+    check(
+      await db()
+        .from("columns")
+        .insert({ id: c.id, board_id: c.boardId, title: c.title, wip_limit: c.wipLimit, position: c.position }),
+    );
+  },
+  async updateColumn(id: string, patch: { title?: string; wip_limit?: number | null; position?: number }) {
+    check(await db().from("columns").update(patch).eq("id", id));
+  },
+  async deleteColumn(id: string) {
+    check(await db().from("columns").delete().eq("id", id));
+  },
+
+  async insertCard(boardId: string, c: Card) {
+    check(
+      await db()
+        .from("cards")
+        .insert({ id: c.id, board_id: boardId, column_id: c.columnId, title: c.title, position: c.position }),
+    );
+  },
+  async updateCard(
+    id: string,
+    patch: { title?: string; description?: string; due_date?: string | null; column_id?: string; position?: number },
+  ) {
+    check(await db().from("cards").update(patch).eq("id", id));
+  },
+  async deleteCard(id: string) {
+    check(await db().from("cards").delete().eq("id", id));
+  },
+
+  async setCardLabel(cardId: string, labelId: string, on: boolean) {
+    if (on) check(await db().from("card_labels").insert({ card_id: cardId, label_id: labelId }));
+    else check(await db().from("card_labels").delete().eq("card_id", cardId).eq("label_id", labelId));
+  },
+
+  async insertChecklistItem(cardId: string, item: { id: string; text: string; done: boolean; position: number }) {
+    check(await db().from("checklist_items").insert({ ...item, card_id: cardId }));
+  },
+  async updateChecklistItem(id: string, patch: { done?: boolean; text?: string }) {
+    check(await db().from("checklist_items").update(patch).eq("id", id));
+  },
+  async deleteChecklistItem(id: string) {
+    check(await db().from("checklist_items").delete().eq("id", id));
+  },
+};
