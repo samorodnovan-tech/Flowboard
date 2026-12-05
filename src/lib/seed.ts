@@ -1,5 +1,7 @@
-import { nanoid } from "nanoid";
+import { POSITION_STEP } from "./board-logic";
 import type { Board, BoardsState, Card, Column, Label } from "./types";
+
+export const newId = () => crypto.randomUUID();
 
 export const DEFAULT_LABELS: Omit<Label, "id">[] = [
   { name: "Фронтенд", color: "cobalt" },
@@ -25,19 +27,22 @@ function isoDay(offsetDays: number, now: Date) {
 }
 
 /** Пустая доска со стандартными колонками и метками. */
-export function createBoardEntities(title: string, description = "") {
+export function createBoardEntities(title: string, description = "", source: Board["source"] = "remote") {
   const now = new Date().toISOString();
-  const boardId = nanoid(10);
-  const labels = DEFAULT_LABELS.map((l) => ({ ...l, id: nanoid(8) }));
-  const columns: Column[] = DEFAULT_COLUMNS.map((c) => ({
-    id: nanoid(10),
+  const boardId = newId();
+  const labels = DEFAULT_LABELS.map((l) => ({ ...l, id: newId() }));
+  const columns: Column[] = DEFAULT_COLUMNS.map((c, i) => ({
+    id: newId(),
     boardId,
     title: c.title,
     wipLimit: c.wipLimit,
+    position: (i + 1) * POSITION_STEP,
     cardIds: [],
   }));
   const board: Board = {
     id: boardId,
+    source,
+    role: "owner",
     title,
     description,
     columnIds: columns.map((c) => c.id),
@@ -116,6 +121,7 @@ export function buildDemoState(now = new Date()): BoardsState {
   const { board, columns } = createBoardEntities(
     "Запуск мобильного приложения",
     "Релиз 1.0 магазина. Лимиты WIP держат команду в фокусе.",
+    "local",
   );
   board.id = "demo";
   columns.forEach((c) => (c.boardId = "demo"));
@@ -125,8 +131,8 @@ export function buildDemoState(now = new Date()): BoardsState {
   const iso = now.toISOString();
 
   for (const column of columns) {
-    for (const seed of DEMO[column.title] ?? []) {
-      const id = nanoid(10);
+    for (const [index, seed] of (DEMO[column.title] ?? []).entries()) {
+      const id = newId();
       cards[id] = {
         id,
         columnId: column.id,
@@ -134,7 +140,13 @@ export function buildDemoState(now = new Date()): BoardsState {
         description: seed.description ?? "",
         labelIds: (seed.labels ?? []).map((n) => labelByName[n]).filter(Boolean),
         dueDate: seed.due == null ? null : isoDay(seed.due, now),
-        checklist: (seed.checklist ?? []).map(([text, done]) => ({ id: nanoid(8), text, done })),
+        checklist: (seed.checklist ?? []).map(([text, done], i) => ({
+          id: newId(),
+          text,
+          done,
+          position: (i + 1) * POSITION_STEP,
+        })),
+        position: (index + 1) * POSITION_STEP,
         createdAt: iso,
         updatedAt: iso,
       };

@@ -20,7 +20,7 @@ import { horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordin
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { matchesFilter, type CardFilter } from "@/lib/board-logic";
 import { useBoards } from "@/lib/store";
 import type { Card } from "@/lib/types";
@@ -30,25 +30,75 @@ import { CardDialog } from "./CardDialog";
 import { CardTile } from "./CardTile";
 import { ColumnLane } from "./ColumnLane";
 
+export const DEMO_BOARD_ID = "demo";
+
 export function BoardView({ boardId }: { boardId: string }) {
+  return boardId === DEMO_BOARD_ID ? <DemoBoard /> : <RemoteBoard boardId={boardId} />;
+}
+
+/** Демо-доска живёт в localStorage и доступна без входа. */
+function DemoBoard() {
   const hydrated = useHydrated();
-  const board = useBoards((s) => s.boards[boardId]);
+  const board = useBoards((s) => s.boards[DEMO_BOARD_ID]);
+  const resetDemo = useBoards((s) => s.resetDemo);
 
   if (!hydrated) return <BoardSkeleton />;
-
   if (!board) {
     return (
-      <main className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-        <h1 className="font-display text-xl">Доска не найдена</h1>
-        <p className="text-ink-soft">Возможно, её удалили или ссылка указывает на другое устройство.</p>
+      <Message title="Демо-доска удалена" text="Её можно вернуть в исходное состояние.">
+        <button type="button" onClick={resetDemo} className="rounded-md bg-cobalt px-4 py-2 font-medium text-on-cobalt">
+          Вернуть демо-доску
+        </button>
+      </Message>
+    );
+  }
+  return <Board boardId={DEMO_BOARD_ID} />;
+}
+
+/** Доска из Supabase: грузим при открытии. */
+function RemoteBoard({ boardId }: { boardId: string }) {
+  const status = useBoards((s) => s.boardStatus[boardId] ?? "idle");
+  const exists = useBoards((s) => Boolean(s.boards[boardId]));
+  const loadBoard = useBoards((s) => s.loadBoard);
+
+  useEffect(() => {
+    void loadBoard(boardId);
+  }, [boardId, loadBoard]);
+
+  if (status === "missing" || (status === "ready" && !exists)) {
+    return (
+      <Message title="Доска не найдена" text="Её удалили, или у вас нет к ней доступа.">
         <Link href="/boards" className="rounded-md bg-cobalt px-4 py-2 font-medium text-on-cobalt">
           К списку досок
         </Link>
-      </main>
+      </Message>
     );
   }
-
+  if (status === "error") {
+    return (
+      <Message title="Не удалось загрузить доску" text="Проверьте подключение к интернету и попробуйте ещё раз.">
+        <button
+          type="button"
+          onClick={() => void loadBoard(boardId)}
+          className="rounded-md bg-cobalt px-4 py-2 font-medium text-on-cobalt"
+        >
+          Повторить
+        </button>
+      </Message>
+    );
+  }
+  if (!exists) return <BoardSkeleton />;
   return <Board boardId={boardId} />;
+}
+
+function Message({ title, text, children }: { title: string; text: string; children: React.ReactNode }) {
+  return (
+    <main className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
+      <h1 className="font-display text-xl">{title}</h1>
+      <p className="text-ink-soft">{text}</p>
+      {children}
+    </main>
+  );
 }
 
 const announcements = {
@@ -62,7 +112,8 @@ function Board({ boardId }: { boardId: string }) {
   const board = useBoards((s) => s.boards[boardId]);
   const columnsById = useBoards((s) => s.columns);
   const cardsById = useBoards((s) => s.cards);
-  const { moveCard, moveColumn, addColumn } = useBoards.getState();
+  const { moveCard, moveColumn, addColumn, commitCardPosition } = useBoards.getState();
+  const readOnly = board.role === "viewer";
 
   const [filter, setFilter] = useState<CardFilter>({ query: "", labelIds: [] });
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -129,8 +180,13 @@ function Board({ boardId }: { boardId: string }) {
 
   function onDragEnd({ active, over }: DragEndEvent) {
     setActiveId(null);
-    if (!over) return;
     const activeId = String(active.id);
+    const isCard = active.data.current?.type === "card";
+    if (!over) {
+      // Карточка могла уже перейти в другую колонку во время перетаскивания.
+      if (isCard) commitCardPosition(activeId);
+      return;
+    }
     const overId = String(over.id);
 
     if (active.data.current?.type === "column") {
@@ -141,10 +197,12 @@ function Board({ boardId }: { boardId: string }) {
     }
 
     const column = columnOf(overId);
-    if (!column) return;
-    const ids = columnsById[column].cardIds;
-    const index = ids.indexOf(overId);
-    moveCard(activeId, column, index >= 0 ? index : ids.length);
+    if (column) {
+      const ids = columnsById[column].cardIds;
+      const index = ids.indexOf(overId);
+      moveCard(activeId, column, index >= 0 ? index : ids.length);
+    }
+    commitCardPosition(activeId);
   }
 
   const activeCard = activeType === "card" && activeId ? cardsById[activeId] : null;
@@ -168,7 +226,10 @@ function Board({ boardId }: { boardId: string }) {
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}
-        onDragCancel={() => setActiveId(null)}
+        onDragCancel={({ active }) => {
+          setActiveId(null);
+          if (active.data.current?.type === "card") commitCardPosition(String(active.id));
+        }}
       >
         <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto px-4 pb-6 sm:px-6">
           <SortableContext items={board.columnIds} strategy={horizontalListSortingStrategy}>
@@ -179,12 +240,12 @@ function Board({ boardId }: { boardId: string }) {
                 cards={visibleCards[column.id] ?? []}
                 totalCount={column.cardIds.length}
                 labels={board.labels}
-                dragDisabled={filtering}
+                dragDisabled={filtering || readOnly}
                 onOpenCard={openCard}
               />
             ))}
           </SortableContext>
-          <AddColumn onAdd={(title) => addColumn(board.id, title)} />
+          {!readOnly && <AddColumn onAdd={(title) => addColumn(board.id, title)} />}
         </div>
 
         <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" }}>

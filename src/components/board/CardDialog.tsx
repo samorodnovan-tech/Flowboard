@@ -1,7 +1,6 @@
 "use client";
 
 import clsx from "clsx";
-import { nanoid } from "nanoid";
 import { Check, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { checklistProgress } from "@/lib/board-logic";
@@ -18,7 +17,8 @@ interface Props {
 export function CardDialog({ cardId, board, onClose }: Props) {
   const card = useBoards((s) => s.cards[cardId]);
   const column = useBoards((s) => (card ? s.columns[card.columnId] : undefined));
-  const { updateCard, deleteCard } = useBoards.getState();
+  const { updateCard, deleteCard, toggleCardLabel, addChecklistItem, toggleChecklistItem, removeChecklistItem } =
+    useBoards.getState();
   const ref = useRef<HTMLDialogElement>(null);
   const [newItem, setNewItem] = useState("");
 
@@ -30,15 +30,11 @@ export function CardDialog({ cardId, board, onClose }: Props) {
   if (!card) return null;
   const { done, total } = checklistProgress(card);
 
-  const toggleLabel = (id: string) =>
-    updateCard(card.id, {
-      labelIds: card.labelIds.includes(id) ? card.labelIds.filter((l) => l !== id) : [...card.labelIds, id],
-    });
+  const toggleLabel = (id: string) => toggleCardLabel(card.id, id);
 
   const addItem = () => {
-    const text = newItem.trim();
-    if (!text) return;
-    updateCard(card.id, { checklist: [...card.checklist, { id: nanoid(8), text, done: false }] });
+    if (!newItem.trim()) return;
+    addChecklistItem(card.id, newItem);
     setNewItem("");
   };
 
@@ -174,11 +170,7 @@ export function CardDialog({ cardId, board, onClose }: Props) {
                   id={`chk-${item.id}`}
                   type="checkbox"
                   checked={item.done}
-                  onChange={() =>
-                    updateCard(card.id, {
-                      checklist: card.checklist.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)),
-                    })
-                  }
+                  onChange={() => toggleChecklistItem(card.id, item.id)}
                   className="size-4 accent-cobalt"
                 />
                 <label
@@ -190,9 +182,7 @@ export function CardDialog({ cardId, board, onClose }: Props) {
                 <button
                   type="button"
                   aria-label={`Удалить пункт «${item.text}»`}
-                  onClick={() =>
-                    updateCard(card.id, { checklist: card.checklist.filter((i) => i.id !== item.id) })
-                  }
+                  onClick={() => removeChecklistItem(card.id, item.id)}
                   className="rounded p-1 text-ink-faint opacity-0 group-hover:opacity-100 hover:text-alarm focus:opacity-100"
                 >
                   <X size={14} aria-hidden />

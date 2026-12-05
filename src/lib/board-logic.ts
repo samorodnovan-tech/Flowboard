@@ -109,3 +109,13 @@ export function formatDue(dueDate: string) {
   const [y, m, d] = dueDate.split("-").map(Number);
   return dateFormatter.format(new Date(y, m - 1, d)).replace(".", "");
 }
+
+export const POSITION_STEP = 1024;
+
+/** Позиция между соседями для дробного порядка (как в колонке position в БД). */
+export function positionBetween(prev: number | undefined, next: number | undefined): number {
+  if (prev == null && next == null) return POSITION_STEP;
+  if (prev == null) return next! - POSITION_STEP;
+  if (next == null) return prev + POSITION_STEP;
+  return (prev + next) / 2;
+}
