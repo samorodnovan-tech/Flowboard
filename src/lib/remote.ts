@@ -24,6 +24,7 @@ interface CardRow {
   description: string;
   due_date: string | null;
   position: number;
+  comment_count?: number;
   created_at: string;
   updated_at: string;
   card_labels?: { label_id: string }[];
@@ -101,6 +102,7 @@ function toState(rows: BoardRow[], userId: string | null): BoardsState {
         dueDate: c.due_date,
         checklist: (c.checklist_items ?? []).slice().sort(byPosition),
         position: c.position,
+        commentCount: c.comment_count ?? 0,
         createdAt: c.created_at,
         updatedAt: c.updated_at,
       } satisfies Card;
@@ -121,7 +123,7 @@ export async function fetchBoards(): Promise<BoardsState> {
     await getSupabase()
       .from("boards")
       .select(
-        "id, title, description, created_at, updated_at, board_members(role, user_id), columns(id, board_id, title, wip_limit, position), cards(id, board_id, column_id, title, description, due_date, position, created_at, updated_at)",
+        "id, title, description, created_at, updated_at, board_members(role, user_id), columns(id, board_id, title, wip_limit, position), cards(id, board_id, column_id, title, description, due_date, position, comment_count, created_at, updated_at)",
       )
       .order("updated_at", { ascending: false }),
   );
@@ -135,7 +137,7 @@ export async function fetchBoard(boardId: string): Promise<BoardsState | null> {
     await getSupabase()
       .from("boards")
       .select(
-        "id, title, description, created_at, updated_at, board_members(role, user_id), labels(id, name, color), columns(id, board_id, title, wip_limit, position), cards(id, board_id, column_id, title, description, due_date, position, created_at, updated_at, card_labels(label_id), checklist_items(id, text, done, position))",
+        "id, title, description, created_at, updated_at, board_members(role, user_id), labels(id, name, color), columns(id, board_id, title, wip_limit, position), cards(id, board_id, column_id, title, description, due_date, position, comment_count, created_at, updated_at, card_labels(label_id), checklist_items(id, text, done, position))",
       )
       .eq("id", boardId)
       .maybeSingle(),
@@ -339,4 +341,107 @@ export async function currentUser() {
     id: user.id,
     name: ((user.user_metadata?.full_name as string | undefined)?.trim() || user.email?.split("@")[0]) ?? "Вы",
   };
+}
+
+// ───────────── Комментарии и история ─────────────
+
+export interface CardComment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+  editedAt: string | null;
+}
+
+export type ActivityKind =
+  | "created"
+  | "moved"
+  | "renamed"
+  | "due_changed"
+  | "described"
+  | "label_added"
+  | "label_removed"
+  | "checklist_added"
+  | "checklist_done"
+  | "checklist_undone"
+  | "checklist_removed";
+
+export interface CardActivity {
+  id: number;
+  actorId: string | null;
+  actorName: string;
+  kind: ActivityKind;
+  data: Record<string, string | null>;
+  createdAt: string;
+}
+
+export interface CardFeed {
+  comments: CardComment[];
+  activity: CardActivity[];
+}
+
+type ProfileRef = { display_name: string } | null;
+
+export async function fetchCardFeed(cardId: string): Promise<CardFeed> {
+  const [comments, activity] = await Promise.all([
+    db()
+      .from("card_comments")
+      .select("id, author_id, body, created_at, edited_at, profiles(display_name)")
+      .eq("card_id", cardId)
+      .order("created_at", { ascending: false }),
+    db()
+      .from("card_activity")
+      .select("id, actor_id, kind, data, created_at, profiles(display_name)")
+      .eq("card_id", cardId)
+      .order("created_at", { ascending: false })
+      .limit(100),
+  ]);
+  const commentRows = check(comments) as unknown as {
+    id: string;
+    author_id: string;
+    body: string;
+    created_at: string;
+    edited_at: string | null;
+    profiles: ProfileRef;
+  }[];
+  const activityRows = check(activity) as unknown as {
+    id: number;
+    actor_id: string | null;
+    kind: ActivityKind;
+    data: Record<string, string | null>;
+    created_at: string;
+    profiles: ProfileRef;
+  }[];
+  return {
+    comments: commentRows.map((r) => ({
+      id: r.id,
+      authorId: r.author_id,
+      authorName: r.profiles?.display_name || "Участник",
+      body: r.body,
+      createdAt: r.created_at,
+      editedAt: r.edited_at,
+    })),
+    activity: activityRows.map((r) => ({
+      id: r.id,
+      actorId: r.actor_id,
+      actorName: r.profiles?.display_name || "Участник",
+      kind: r.kind,
+      data: r.data ?? {},
+      createdAt: r.created_at,
+    })),
+  };
+}
+
+/** board_id и автора заполняет база (триггер), клиент передаёт только карточку и текст. */
+export async function addComment(cardId: string, body: string) {
+  check(await db().from("card_comments").insert({ card_id: cardId, body: body.trim() }));
+}
+
+export async function editComment(id: string, body: string) {
+  check(await db().from("card_comments").update({ body: body.trim() }).eq("id", id));
+}
+
+export async function deleteComment(id: string) {
+  check(await db().from("card_comments").delete().eq("id", id));
 }

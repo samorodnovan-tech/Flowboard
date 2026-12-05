@@ -24,6 +24,8 @@ export interface Card {
   checklist: ChecklistItem[];
   /** Дробный порядок внутри колонки (как в БД). Порядок на экране задаёт Column.cardIds. */
   position: number;
+  /** Число комментариев (только у досок в Supabase). */
+  commentCount?: number;
   createdAt: string;
   updatedAt: string;
 }
