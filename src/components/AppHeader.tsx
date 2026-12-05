@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import Link from "next/link";
 import { Suspense } from "react";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -23,6 +24,8 @@ export function AppHeader() {
 }
 
 async function UserMenu() {
+  // Пользователь свой у каждого запроса — не попадаем в статическую оболочку страницы.
+  await io();
   if (!isSupabaseConfigured) return null;
   const supabase = await createSupabaseServer();
   const { data } = await supabase.auth.getUser();
