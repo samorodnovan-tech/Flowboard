@@ -13,7 +13,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { exactTime, formatDue, formatRelative } from "@/lib/board-logic";
+import { describeActivity } from "@/lib/activity";
+import { exactTime, formatRelative } from "@/lib/board-logic";
 import {
   addComment,
   type CardActivity,
@@ -337,37 +338,6 @@ const ACTIVITY_ICON: Record<CardActivity["kind"], LucideIcon> = {
   checklist_undone: Square,
   checklist_removed: Trash2,
 };
-
-/** Без глагола в прошедшем времени от лица автора — так не нужно угадывать род. */
-export function describeActivity({ kind, data }: Pick<CardActivity, "kind" | "data">): string {
-  const q = (v: string | null | undefined) => `«${v ?? "?"}»`;
-  switch (kind) {
-    case "created":
-      return data.column ? `Карточка создана в колонке ${q(data.column)}` : "Карточка создана";
-    case "moved":
-      return `Перенесена из ${q(data.from)} в ${q(data.to)}`;
-    case "renamed":
-      return `Переименована из ${q(data.from)} в ${q(data.to)}`;
-    case "due_changed":
-      if (!data.to) return "Срок снят";
-      if (!data.from) return `Назначен срок: ${formatDue(data.to)}`;
-      return `Срок перенесён с ${formatDue(data.from)} на ${formatDue(data.to)}`;
-    case "described":
-      return "Изменено описание";
-    case "label_added":
-      return `Добавлена метка ${q(data.label)}`;
-    case "label_removed":
-      return `Снята метка ${q(data.label)}`;
-    case "checklist_added":
-      return `Добавлен пункт ${q(data.text)}`;
-    case "checklist_done":
-      return `Выполнен пункт ${q(data.text)}`;
-    case "checklist_undone":
-      return `Пункт ${q(data.text)} снова открыт`;
-    case "checklist_removed":
-      return `Удалён пункт ${q(data.text)}`;
-  }
-}
 
 function ActivityItem({ activity, now }: { activity: CardActivity; now: number }) {
   const Icon = ACTIVITY_ICON[activity.kind];
