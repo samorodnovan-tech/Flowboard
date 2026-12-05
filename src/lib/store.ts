@@ -54,12 +54,17 @@ interface BoardsActions {
 
   resetDemo: () => void;
   dismissSyncError: () => void;
+  bumpMembers: () => void;
 }
 
 interface MetaState {
   listStatus: LoadStatus;
   boardStatus: Record<string, LoadStatus>;
   syncError: string | null;
+  /** Сколько запросов ещё не дошло до сервера. Пока > 0, обновления из realtime ждут. */
+  pendingSync: number;
+  /** Растёт при изменении состава участников — сигнал перечитать список. */
+  membersVersion: number;
 }
 
 export type BoardsStore = BoardsState & MetaState & BoardsActions;
@@ -111,13 +116,15 @@ export const useBoards = create<BoardsStore>()(
       /** Поставить запрос в очередь. При ошибке — сообщение и перезагрузка доски с сервера. */
       const sync = (boardId: string, op: () => Promise<void>) => {
         if (!isRemote(boardId)) return;
+        set((s) => ({ pendingSync: s.pendingSync + 1 }));
         queue = queue
           .then(op)
           .catch(async (error: Error) => {
             console.error("[flowboard] sync failed", error);
             set({ syncError: "Не удалось сохранить изменение. Показываем актуальную версию доски." });
             await get().loadBoard(boardId);
-          });
+          })
+          .finally(() => set((s) => ({ pendingSync: s.pendingSync - 1 })));
       };
 
       const boardOfColumn = (columnId: string) => get().columns[columnId]?.boardId;
@@ -138,6 +145,8 @@ export const useBoards = create<BoardsStore>()(
         listStatus: "idle",
         boardStatus: {},
         syncError: null,
+        pendingSync: 0,
+        membersVersion: 0,
 
         async loadBoards() {
           set({ listStatus: "loading" });
@@ -388,6 +397,10 @@ export const useBoards = create<BoardsStore>()(
 
         dismissSyncError() {
           set({ syncError: null });
+        },
+
+        bumpMembers() {
+          set((s) => ({ membersVersion: s.membersVersion + 1 }));
         },
       };
     },

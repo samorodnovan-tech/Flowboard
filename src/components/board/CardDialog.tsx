@@ -11,10 +11,11 @@ import type { Board } from "@/lib/types";
 interface Props {
   cardId: string;
   board: Board;
+  readOnly?: boolean;
   onClose: () => void;
 }
 
-export function CardDialog({ cardId, board, onClose }: Props) {
+export function CardDialog({ cardId, board, readOnly = false, onClose }: Props) {
   const card = useBoards((s) => s.cards[cardId]);
   const column = useBoards((s) => (card ? s.columns[card.columnId] : undefined));
   const { updateCard, deleteCard, toggleCardLabel, addChecklistItem, toggleChecklistItem, removeChecklistItem } =
@@ -51,11 +52,10 @@ export function CardDialog({ cardId, board, onClose }: Props) {
       <div className="flex flex-col gap-5 p-5 sm:p-6">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="mb-1 text-[13px] text-ink-soft">
-              В колонке «{column?.title}»
-            </p>
+            <p className="mb-1 text-[13px] text-ink-soft">В колонке «{column?.title}»</p>
             <textarea
               id="card-title"
+              readOnly={readOnly}
               defaultValue={card.title}
               rows={1}
               maxLength={200}
@@ -83,150 +83,153 @@ export function CardDialog({ cardId, board, onClose }: Props) {
           </button>
         </div>
 
-        <fieldset>
-          <legend className="mb-2 text-[13px] font-semibold">Метки</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {board.labels.map((label) => {
-              const on = card.labelIds.includes(label.id);
-              return (
-                <button
-                  key={label.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => toggleLabel(label.id)}
-                  className={clsx(
-                    "flex items-center gap-1 rounded px-2 py-1 text-[13px] font-medium ring-ink transition",
-                    LABEL_STYLES[label.color].chip,
-                    on ? "ring-2" : "opacity-55 hover:opacity-100",
-                  )}
-                >
-                  {on && <Check size={13} aria-hidden />}
-                  {label.name}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
+        <fieldset disabled={readOnly} className="contents">
+          <fieldset>
+            <legend className="mb-2 text-[13px] font-semibold">Метки</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {board.labels.map((label) => {
+                const on = card.labelIds.includes(label.id);
+                return (
+                  <button
+                    key={label.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggleLabel(label.id)}
+                    className={clsx(
+                      "flex items-center gap-1 rounded px-2 py-1 text-[13px] font-medium ring-ink transition",
+                      LABEL_STYLES[label.color].chip,
+                      on ? "ring-2" : "opacity-55 hover:opacity-100",
+                    )}
+                  >
+                    {on && <Check size={13} aria-hidden />}
+                    {label.name}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
 
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-[13px] font-semibold">
-            Срок
-            <input
-              type="date"
-              value={card.dueDate ?? ""}
-              onChange={(e) => updateCard(card.id, { dueDate: e.target.value || null })}
-              className="rounded-md border border-ink/15 bg-wall px-2 py-1.5 text-[14px] font-normal"
-            />
-          </label>
-          {card.dueDate && (
-            <button
-              type="button"
-              onClick={() => updateCard(card.id, { dueDate: null })}
-              className="rounded-md px-2 py-1.5 text-[13px] text-cobalt hover:bg-cobalt/10"
-            >
-              Убрать срок
-            </button>
-          )}
-        </div>
-
-        <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
-          Описание
-          <textarea
-            defaultValue={card.description}
-            rows={4}
-            maxLength={5000}
-            placeholder="Контекст, ссылки, критерии готовности"
-            onBlur={(e) => {
-              const description = e.currentTarget.value;
-              if (description !== card.description) updateCard(card.id, { description });
-            }}
-            className="resize-y rounded-md border border-ink/15 bg-wall px-3 py-2 text-[14px] leading-relaxed font-normal placeholder:text-ink-faint"
-          />
-        </label>
-
-        <section aria-labelledby="checklist-title">
-          <div className="mb-2 flex items-baseline justify-between">
-            <h3 id="checklist-title" className="text-[13px] font-semibold">
-              Чек-лист
-            </h3>
-            {total > 0 && (
-              <span className="text-[12px] text-ink-soft tabular-nums">
-                {done} из {total}
-              </span>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-[13px] font-semibold">
+              Срок
+              <input
+                type="date"
+                value={card.dueDate ?? ""}
+                onChange={(e) => updateCard(card.id, { dueDate: e.target.value || null })}
+                className="rounded-md border border-ink/15 bg-wall px-2 py-1.5 text-[14px] font-normal"
+              />
+            </label>
+            {card.dueDate && (
+              <button
+                type="button"
+                onClick={() => updateCard(card.id, { dueDate: null })}
+                className="rounded-md px-2 py-1.5 text-[13px] text-cobalt hover:bg-cobalt/10"
+              >
+                Убрать срок
+              </button>
             )}
           </div>
-          {total > 0 && (
-            <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-wall-deep" aria-hidden>
-              <div
-                className={clsx("h-full rounded-full transition-[width]", done === total ? "bg-ok" : "bg-cobalt")}
-                style={{ width: `${(done / total) * 100}%` }}
-              />
-            </div>
-          )}
-          <ul className="flex flex-col gap-1">
-            {card.checklist.map((item) => (
-              <li key={item.id} className="group flex items-center gap-2 rounded px-1 py-0.5 hover:bg-wall">
-                <input
-                  id={`chk-${item.id}`}
-                  type="checkbox"
-                  checked={item.done}
-                  onChange={() => toggleChecklistItem(card.id, item.id)}
-                  className="size-4 accent-cobalt"
-                />
-                <label
-                  htmlFor={`chk-${item.id}`}
-                  className={clsx("flex-1 text-[14px]", item.done && "text-ink-faint line-through")}
-                >
-                  {item.text}
-                </label>
-                <button
-                  type="button"
-                  aria-label={`Удалить пункт «${item.text}»`}
-                  onClick={() => removeChecklistItem(card.id, item.id)}
-                  className="rounded p-1 text-ink-faint opacity-0 group-hover:opacity-100 hover:text-alarm focus:opacity-100"
-                >
-                  <X size={14} aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-          <form
-            className="mt-2 flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              addItem();
-            }}
-          >
-            <input
-              value={newItem}
-              maxLength={200}
-              onChange={(e) => setNewItem(e.target.value)}
-              placeholder="Новый пункт"
-              aria-label="Новый пункт чек-листа"
-              className="min-w-0 flex-1 rounded-md border border-ink/15 bg-wall px-3 py-1.5 text-[14px] placeholder:text-ink-faint"
+
+          <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
+            Описание
+            <textarea
+              defaultValue={card.description}
+              rows={4}
+              maxLength={5000}
+              placeholder="Контекст, ссылки, критерии готовности"
+              onBlur={(e) => {
+                const description = e.currentTarget.value;
+                if (description !== card.description) updateCard(card.id, { description });
+              }}
+              className="resize-y rounded-md border border-ink/15 bg-wall px-3 py-2 text-[14px] leading-relaxed font-normal placeholder:text-ink-faint"
             />
-            <button
-              type="submit"
-              className="rounded-md bg-ink/8 px-3 py-1.5 text-[13px] font-medium hover:bg-ink/12"
+          </label>
+
+          <section aria-labelledby="checklist-title">
+            <div className="mb-2 flex items-baseline justify-between">
+              <h3 id="checklist-title" className="text-[13px] font-semibold">
+                Чек-лист
+              </h3>
+              {total > 0 && (
+                <span className="text-[12px] text-ink-soft tabular-nums">
+                  {done} из {total}
+                </span>
+              )}
+            </div>
+            {total > 0 && (
+              <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-wall-deep" aria-hidden>
+                <div
+                  className={clsx("h-full rounded-full transition-[width]", done === total ? "bg-ok" : "bg-cobalt")}
+                  style={{ width: `${(done / total) * 100}%` }}
+                />
+              </div>
+            )}
+            <ul className="flex flex-col gap-1">
+              {card.checklist.map((item) => (
+                <li key={item.id} className="group flex items-center gap-2 rounded px-1 py-0.5 hover:bg-wall">
+                  <input
+                    id={`chk-${item.id}`}
+                    type="checkbox"
+                    checked={item.done}
+                    onChange={() => toggleChecklistItem(card.id, item.id)}
+                    className="size-4 accent-cobalt"
+                  />
+                  <label
+                    htmlFor={`chk-${item.id}`}
+                    className={clsx("flex-1 text-[14px]", item.done && "text-ink-faint line-through")}
+                  >
+                    {item.text}
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={`Удалить пункт «${item.text}»`}
+                    onClick={() => removeChecklistItem(card.id, item.id)}
+                    className="rounded p-1 text-ink-faint opacity-0 group-hover:opacity-100 hover:text-alarm focus:opacity-100"
+                  >
+                    <X size={14} aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <form
+              className="mt-2 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addItem();
+              }}
             >
-              Добавить пункт
-            </button>
-          </form>
-        </section>
+              <input
+                value={newItem}
+                maxLength={200}
+                onChange={(e) => setNewItem(e.target.value)}
+                placeholder="Новый пункт"
+                aria-label="Новый пункт чек-листа"
+                className="min-w-0 flex-1 rounded-md border border-ink/15 bg-wall px-3 py-1.5 text-[14px] placeholder:text-ink-faint"
+              />
+              <button type="submit" className="rounded-md bg-ink/8 px-3 py-1.5 text-[13px] font-medium hover:bg-ink/12">
+                Добавить пункт
+              </button>
+            </form>
+          </section>
+        </fieldset>
 
         <div className="flex justify-between border-t border-ink/10 pt-4">
-          <button
-            type="button"
-            onClick={() => {
-              if (window.confirm(`Удалить карточку «${card.title}»?`)) {
-                deleteCard(card.id);
-                onClose();
-              }
-            }}
-            className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] text-alarm hover:bg-alarm-soft"
-          >
-            <Trash2 size={14} aria-hidden /> Удалить карточку
-          </button>
+          {readOnly ? (
+            <span />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm(`Удалить карточку «${card.title}»?`)) {
+                  deleteCard(card.id);
+                  onClose();
+                }
+              }}
+              className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] text-alarm hover:bg-alarm-soft"
+            >
+              <Trash2 size={14} aria-hidden /> Удалить карточку
+            </button>
+          )}
           <button
             type="button"
             onClick={() => ref.current?.close()}

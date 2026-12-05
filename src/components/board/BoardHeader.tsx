@@ -1,33 +1,69 @@
 "use client";
 
 import clsx from "clsx";
-import { Search, X } from "lucide-react";
+import { Search, Users, X } from "lucide-react";
 import { useState } from "react";
 import type { CardFilter } from "@/lib/board-logic";
 import { LABEL_STYLES } from "@/lib/labels";
 import { useBoards } from "@/lib/store";
 import type { Board } from "@/lib/types";
+import type { OnlineUser } from "@/lib/use-board-realtime";
+import { Avatar } from "../ui/Avatar";
+import { ROLE_LABEL } from "./MembersDialog";
 
 interface Props {
   board: Board;
   filter: CardFilter;
   onFilterChange: (filter: CardFilter) => void;
+  online: OnlineUser[];
+  onOpenMembers?: () => void;
 }
 
-export function BoardHeader({ board, filter, onFilterChange }: Props) {
+export function BoardHeader({ board, filter, onFilterChange, online, onOpenMembers }: Props) {
   const toggleLabel = (id: string) =>
     onFilterChange({
       ...filter,
-      labelIds: filter.labelIds.includes(id)
-        ? filter.labelIds.filter((l) => l !== id)
-        : [...filter.labelIds, id],
+      labelIds: filter.labelIds.includes(id) ? filter.labelIds.filter((l) => l !== id) : [...filter.labelIds, id],
     });
 
   const active = filter.query !== "" || filter.labelIds.length > 0;
 
   return (
     <div className="flex flex-col gap-3 px-4 pt-5 pb-4 sm:px-6">
-      <BoardTitle board={board} />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <BoardTitle board={board} />
+        {onOpenMembers && (
+          <div className="flex items-center gap-3">
+            {online.length > 0 && (
+              <ul className="flex -space-x-1.5" aria-label={`Сейчас на доске: ${online.length}`}>
+                {online.slice(0, 5).map((u) => (
+                  <li key={u.id}>
+                    <Avatar id={u.id} name={u.name} label={u.me ? `${u.name} (вы)` : u.name} size={30} ring />
+                  </li>
+                ))}
+                {online.length > 5 && (
+                  <li className="flex size-[30px] items-center justify-center rounded-full bg-wall-deep text-[12px] ring-2 ring-wall">
+                    +{online.length - 5}
+                  </li>
+                )}
+              </ul>
+            )}
+            <button
+              type="button"
+              onClick={onOpenMembers}
+              className="flex h-8 items-center gap-1.5 rounded-md border border-ink/12 bg-paper px-2.5 text-[13px] font-medium hover:border-ink/25"
+            >
+              <Users size={15} aria-hidden />
+              {board.role === "owner" ? "Пригласить" : "Участники"}
+            </button>
+          </div>
+        )}
+      </div>
+      {board.role === "viewer" && (
+        <p className="w-fit rounded-md bg-wall-deep px-2.5 py-1 text-[13px] text-ink-soft">
+          Вы {ROLE_LABEL.viewer.toLowerCase()}: доску можно смотреть, но не менять.
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-2" role="search">
         <label className="flex h-8 w-60 items-center gap-2 rounded-md border border-ink/12 bg-paper px-2 focus-within:border-cobalt">
@@ -81,6 +117,7 @@ export function BoardHeader({ board, filter, onFilterChange }: Props) {
 function BoardTitle({ board }: { board: Board }) {
   const updateBoard = useBoards((s) => s.updateBoard);
   const [editing, setEditing] = useState(false);
+  const canEdit = board.role !== "viewer";
 
   const commit = (value: string) => {
     const title = value.trim();
@@ -107,9 +144,10 @@ function BoardTitle({ board }: { board: Board }) {
         <h1>
           <button
             type="button"
+            disabled={!canEdit}
             onClick={() => setEditing(true)}
-            title="Переименовать доску"
-            className="rounded px-1 text-left font-display text-[22px] leading-tight font-medium hover:bg-ink/5"
+            title={canEdit ? "Переименовать доску" : undefined}
+            className="rounded px-1 text-left font-display text-[22px] leading-tight font-medium enabled:hover:bg-ink/5"
           >
             {board.title}
           </button>

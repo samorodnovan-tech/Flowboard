@@ -154,7 +154,15 @@ export const remote = {
     check(
       await db()
         .from("columns")
-        .insert(columns.map((c) => ({ id: c.id, board_id: board.id, title: c.title, wip_limit: c.wipLimit, position: c.position }))),
+        .insert(
+          columns.map((c) => ({
+            id: c.id,
+            board_id: board.id,
+            title: c.title,
+            wip_limit: c.wipLimit,
+            position: c.position,
+          })),
+        ),
     );
     check(
       await db()
@@ -206,7 +214,11 @@ export const remote = {
   },
 
   async insertChecklistItem(cardId: string, item: { id: string; text: string; done: boolean; position: number }) {
-    check(await db().from("checklist_items").insert({ ...item, card_id: cardId }));
+    check(
+      await db()
+        .from("checklist_items")
+        .insert({ ...item, card_id: cardId }),
+    );
   },
   async updateChecklistItem(id: string, patch: { done?: boolean; text?: string }) {
     check(await db().from("checklist_items").update(patch).eq("id", id));
@@ -215,3 +227,116 @@ export const remote = {
     check(await db().from("checklist_items").delete().eq("id", id));
   },
 };
+
+// ───────────── Участники и приглашения ─────────────
+
+export interface Member {
+  userId: string;
+  role: BoardRole;
+  name: string;
+  avatarUrl: string | null;
+}
+
+export interface Invite {
+  id: string;
+  token: string;
+  role: Exclude<BoardRole, "owner">;
+  expiresAt: string;
+}
+
+export interface InvitePreview {
+  boardId: string;
+  boardTitle: string;
+  role: BoardRole;
+  inviterName: string;
+  alreadyMember: boolean;
+}
+
+const ROLE_ORDER: Record<BoardRole, number> = { owner: 0, editor: 1, viewer: 2 };
+
+export async function fetchMembers(boardId: string): Promise<Member[]> {
+  const rows = check(
+    await db()
+      .from("board_members")
+      .select("user_id, role, profiles(display_name, avatar_url)")
+      .eq("board_id", boardId),
+  ) as unknown as {
+    user_id: string;
+    role: BoardRole;
+    profiles: { display_name: string; avatar_url: string | null } | null;
+  }[];
+  return rows
+    .map((r) => ({
+      userId: r.user_id,
+      role: r.role,
+      name: r.profiles?.display_name || "Участник",
+      avatarUrl: r.profiles?.avatar_url ?? null,
+    }))
+    .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.name.localeCompare(b.name, "ru"));
+}
+
+export async function fetchInvites(boardId: string): Promise<Invite[]> {
+  const rows = check(
+    await db()
+      .from("board_invites")
+      .select("id, token, role, expires_at")
+      .eq("board_id", boardId)
+      .eq("revoked", false)
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: false }),
+  ) as { id: string; token: string; role: Invite["role"]; expires_at: string }[];
+  return rows.map((r) => ({ id: r.id, token: r.token, role: r.role, expiresAt: r.expires_at }));
+}
+
+export async function createInvite(boardId: string, role: Invite["role"]): Promise<Invite> {
+  const row = check(
+    await db().from("board_invites").insert({ board_id: boardId, role }).select("id, token, role, expires_at").single(),
+  ) as { id: string; token: string; role: Invite["role"]; expires_at: string };
+  return { id: row.id, token: row.token, role: row.role, expiresAt: row.expires_at };
+}
+
+export async function revokeInvite(inviteId: string) {
+  check(await db().from("board_invites").update({ revoked: true }).eq("id", inviteId));
+}
+
+export async function setMemberRole(boardId: string, userId: string, role: Exclude<BoardRole, "owner">) {
+  check(await db().from("board_members").update({ role }).eq("board_id", boardId).eq("user_id", userId));
+}
+
+export async function removeMember(boardId: string, userId: string) {
+  check(await db().from("board_members").delete().eq("board_id", boardId).eq("user_id", userId));
+}
+
+export async function getInvite(token: string): Promise<InvitePreview | null> {
+  const rows = check(await db().rpc("get_invite", { p_token: token })) as {
+    board_id: string;
+    board_title: string;
+    role: BoardRole;
+    inviter_name: string;
+    already_member: boolean;
+  }[];
+  const r = rows[0];
+  return r
+    ? {
+        boardId: r.board_id,
+        boardTitle: r.board_title,
+        role: r.role,
+        inviterName: r.inviter_name,
+        alreadyMember: r.already_member,
+      }
+    : null;
+}
+
+export async function acceptInvite(token: string): Promise<string> {
+  return check(await db().rpc("accept_invite", { p_token: token })) as string;
+}
+
+export async function currentUser() {
+  const { data } = await db().auth.getUser();
+  const user = data.user;
+  if (!user) return null;
+  return {
+    id: user.id,
+    name: ((user.user_metadata?.full_name as string | undefined)?.trim() || user.email?.split("@")[0]) ?? "Вы",
+  };
+}

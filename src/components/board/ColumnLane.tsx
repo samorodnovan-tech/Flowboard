@@ -17,6 +17,7 @@ interface Props {
   totalCount: number;
   labels: Label[];
   dragDisabled: boolean;
+  readOnly?: boolean;
   onOpenCard: (cardId: string) => void;
 }
 
@@ -27,9 +28,12 @@ const WIP_HEADER = {
   over: "bg-signal text-[#3d2d00]",
 } as const;
 
-export function ColumnLane({ column, cards, totalCount, labels, dragDisabled, onOpenCard }: Props) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
-    useSortable({ id: column.id, data: { type: "column" }, disabled: dragDisabled });
+export function ColumnLane({ column, cards, totalCount, labels, dragDisabled, readOnly, onOpenCard }: Props) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: column.id,
+    data: { type: "column" },
+    disabled: dragDisabled,
+  });
 
   const status = wipStatus(totalCount, column.wipLimit);
 
@@ -61,9 +65,13 @@ export function ColumnLane({ column, cards, totalCount, labels, dragDisabled, on
         >
           <GripVertical size={15} aria-hidden />
         </button>
-        <ColumnTitle column={column} />
+        {readOnly ? (
+          <h2 className="min-w-0 flex-1 truncate px-1 py-0.5 text-[14px] font-semibold">{column.title}</h2>
+        ) : (
+          <ColumnTitle column={column} />
+        )}
         <WipCounter count={totalCount} limit={column.wipLimit} status={status} />
-        <ColumnMenu column={column} />
+        {!readOnly && <ColumnMenu column={column} />}
       </header>
 
       {status === "over" && (
@@ -75,18 +83,12 @@ export function ColumnLane({ column, cards, totalCount, labels, dragDisabled, on
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <ol className="flex min-h-12 flex-col gap-2 overflow-y-auto px-2 pt-1 pb-2">
           {cards.map((card) => (
-            <SortableCard
-              key={card.id}
-              card={card}
-              labels={labels}
-              disabled={dragDisabled}
-              onOpen={onOpenCard}
-            />
+            <SortableCard key={card.id} card={card} labels={labels} disabled={dragDisabled} onOpen={onOpenCard} />
           ))}
         </ol>
       </SortableContext>
 
-      <AddCard columnId={column.id} />
+      {readOnly ? <div className="h-2" /> : <AddCard columnId={column.id} />}
     </section>
   );
 }

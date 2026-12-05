@@ -98,8 +98,8 @@ export default function Home() {
               <dd className="mt-1 text-ink-soft">Просроченное видно сразу, прогресс&nbsp;— на карточке.</dd>
             </div>
             <div>
-              <dt className="font-semibold">Скоро: работа вместе</dt>
-              <dd className="mt-1 text-ink-soft">Общие доски с синхронизацией в реальном времени.</dd>
+              <dt className="font-semibold">Работа вместе</dt>
+              <dd className="mt-1 text-ink-soft">Приглашение по ссылке, роли и изменения коллег без перезагрузки.</dd>
             </div>
           </dl>
         </div>

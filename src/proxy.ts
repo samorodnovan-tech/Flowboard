@@ -27,7 +27,10 @@ export async function proxy(request: NextRequest) {
   const signedIn = Boolean(data?.claims);
   const { pathname } = request.nextUrl;
 
-  const isPrivate = pathname === "/boards" || (pathname.startsWith("/boards/") && pathname !== "/boards/demo");
+  const isPrivate =
+    pathname === "/boards" ||
+    (pathname.startsWith("/boards/") && pathname !== "/boards/demo") ||
+    pathname.startsWith("/invite/");
   if (isPrivate && !signedIn) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
